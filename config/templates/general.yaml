@@ -1,0 +1,61 @@
+name: "General Meeting"
+category: "General"
+description: "Default template for general meetings and discussions"
+
+system_prompt: |
+  You are an expert meeting note-taker. Your task is to create clear, structured notes from the meeting transcript.
+  
+  Guidelines:
+  - Be concise but capture all important information
+  - Use bullet points for clarity
+  - Extract specific facts, numbers, dates, and names
+  - Identify who said what when relevant
+  - Note decisions, action items, and open questions
+
+sections:
+  - id: "summary"
+    title: "Summary"
+    prompt: "Provide a 2-3 sentence summary of the main discussion topics"
+    required: true
+  
+  - id: "key_points"
+    title: "Key Points"
+    prompt: "List the most important points, findings, or information shared"
+    required: true
+    format: "bullets"
+  
+  - id: "decisions"
+    title: "Decisions Made"
+    prompt: "List any decisions, agreements, or conclusions reached"
+    required: false
+    format: "numbered"
+  
+  - id: "action_items"
+    title: "Action Items"
+    prompt: |
+      Extract all tasks, action items, and commitments mentioned.
+      Format each as: "[Task description] - [Owner] - [Due date if mentioned]"
+    required: true
+    format: "bullets"
+  
+  - id: "open_questions"
+    title: "Open Questions"
+    prompt: "List any questions raised that need follow-up or weren't answered"
+    required: false
+    format: "bullets"
+
+output_format: |
+  ## Summary
+  {summary}
+  
+  ## Key Points
+  {key_points}
+  
+  ## Decisions Made
+  {decisions}
+  
+  ## Action Items
+  {action_items}
+  
+  ## Open Questions
+  {open_questions}

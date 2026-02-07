@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Omarchy Notes
+Comment=Local AI note-taking with real-time transcription
+Exec=omarchy-notes-gui
+Icon=omarchy-notes
+Terminal=false
+Categories=Office;AudioVideo;Recorder;
+Keywords=notes;transcription;recording;ai;whisper;
+StartupNotify=true

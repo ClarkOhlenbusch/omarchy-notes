@@ -4,8 +4,9 @@ import tempfile
 from pathlib import Path
 
 import pytest
+import yaml
 
-from omarchy_notes.core.config import Config
+from omarchy_notes.core.config import Config, get_config
 from omarchy_notes.storage import Database
 from omarchy_notes.storage.models import SessionStatus
 
@@ -14,8 +15,39 @@ def test_config_defaults():
     """Test default configuration"""
     config = Config()
     assert config.audio.sample_rate == 48000
-    assert config.transcription.model == "medium.en"
+    assert config.transcription.model == "small.en"
+    assert config.transcription.max_pending_tasks == 3
+    assert config.transcription.emit_interval == 1.2
     assert config.generation.auto_generate is True
+
+
+def test_config_load_generation_preferred_model_id():
+    """Config loader accepts installer-written preferred_model_id."""
+    with tempfile.TemporaryDirectory() as tmpdir:
+        config_path = Path(tmpdir) / "config.yaml"
+        config_data = {
+            "generation": {
+                "preferred_model_id": "lfm2-2.6b-transcript",
+                "unknown_future_field": "ignored",
+            }
+        }
+
+        with open(config_path, "w") as f:
+            yaml.safe_dump(config_data, f)
+
+        config = Config.load(config_path=config_path)
+        assert config.generation.preferred_model_id == "lfm2-2.6b-transcript"
+
+
+def test_get_config_uses_explicit_config_path():
+    """Global config loader should honor explicit config paths."""
+    with tempfile.TemporaryDirectory() as tmpdir:
+        config_path = Path(tmpdir) / "config.yaml"
+        with open(config_path, "w") as f:
+            yaml.safe_dump({"application": {"log_level": "DEBUG"}}, f)
+
+        config = get_config(config_path=config_path, force_reload=True)
+        assert config.application.log_level == "DEBUG"
 
 
 def test_database_initialization():
@@ -48,6 +80,24 @@ def test_database_initialization():
         transcripts = db.get_transcripts(session.id)
         assert len(transcripts) == 1
         assert transcripts[0].text == "Hello world"
+
+        # Test note lifecycle helpers
+        note = db.add_note(
+            session_id=session.id,
+            note_type="custom",
+            content="Initial notes",
+        )
+        latest = db.get_latest_note(session.id, note_type="custom")
+        assert latest is not None
+        assert latest.id == note.id
+        assert latest.content == "Initial notes"
+
+        updated_id = db.update_note(note.id, "Edited notes")
+        assert updated_id is not None
+        latest = db.get_latest_note(session.id, note_type="custom")
+        assert latest is not None
+        assert latest.id == updated_id
+        assert latest.content == "Edited notes"
 
         db.close()
 

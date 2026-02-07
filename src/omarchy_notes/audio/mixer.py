@@ -21,6 +21,8 @@ class DualSourceMixer:
         mic_volume: float = 0.8,
         system_device_index: Optional[int] = None,
         mic_device_index: Optional[int] = None,
+        system_device_name: Optional[str] = None,
+        mic_device_name: Optional[str] = None,
     ):
         self.sample_rate = sample_rate
         self.channels = channels
@@ -29,6 +31,8 @@ class DualSourceMixer:
         self.mic_volume = mic_volume
         self.system_device_index = system_device_index
         self.mic_device_index = mic_device_index
+        self.system_device_name = system_device_name
+        self.mic_device_name = mic_device_name
 
         self.audio = pyaudio.PyAudio()
         self.system_stream: Optional[pyaudio.Stream] = None
@@ -64,15 +68,47 @@ class DualSourceMixer:
         devices = self.list_devices()
         for device in devices:
             name_lower = device["name"].lower()
-            if "monitor" in name_lower and device["max_input_channels"] > 0:
+            if (
+                device["max_input_channels"] > 0
+                and (
+                    "monitor" in name_lower
+                    or "loopback" in name_lower
+                    or "stereo mix" in name_lower
+                    or "what u hear" in name_lower
+                )
+            ):
                 return device["index"]
         return None
 
-    def start(self, callback: Optional[Callable[[np.ndarray], None]] = None) -> None:
+    def find_device_by_name(self, name_substring: str) -> Optional[int]:
+        """Find input device index by name substring."""
+        if not name_substring:
+            return None
+        needle = name_substring.lower()
+        for device in self.list_devices():
+            if device["max_input_channels"] <= 0:
+                continue
+            if needle in device["name"].lower():
+                return device["index"]
+        return None
+
+    def start(self, callback: Optional[Callable[..., None]] = None) -> None:
         """Start dual-source mixing"""
         if self.is_mixing:
             logger.warning("Already mixing")
             return
+
+        if self.system_device_index is None and self.system_device_name:
+            self.system_device_index = self.find_device_by_name(self.system_device_name)
+            if self.system_device_index is None:
+                logger.warning(
+                    f"Configured system device not found: {self.system_device_name!r}"
+                )
+
+        if self.mic_device_index is None and self.mic_device_name:
+            self.mic_device_index = self.find_device_by_name(self.mic_device_name)
+            if self.mic_device_index is None:
+                logger.warning(f"Configured mic device not found: {self.mic_device_name!r}")
 
         # Auto-detect system monitor if not specified
         if self.system_device_index is None:
@@ -164,7 +200,7 @@ class DualSourceMixer:
                 logger.error(f"Error capturing mic audio: {e}")
                 break
 
-    def _mixer_loop(self, callback: Optional[Callable[[np.ndarray], None]]) -> None:
+    def _mixer_loop(self, callback: Optional[Callable[..., None]]) -> None:
         """Mix audio from both sources"""
         while self.is_mixing:
             try:
@@ -192,15 +228,23 @@ class DualSourceMixer:
                         )
                         # Normalize to prevent clipping
                         mixed = np.clip(mixed, -1.0, 1.0)
+                        source = "both"
                     elif mic_audio is not None:
                         # Mic only
                         mixed = mic_audio * self.mic_volume
+                        source = "mic"
                     else:
                         # System only
                         mixed = system_audio * self.system_volume
+                        source = "system"
 
                     if callback:
-                        callback(mixed)
+                        # Backward-compatible callback dispatch:
+                        # newer handlers can accept (audio, source), older ones only (audio).
+                        try:
+                            callback(mixed, source)
+                        except TypeError:
+                            callback(mixed)
                     else:
                         self.output_queue.put(mixed)
 

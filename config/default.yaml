@@ -16,24 +16,59 @@ audio:
   # mic_device_name: null      # Auto-detect
 
 transcription:
-  model: "medium.en"  # Options: tiny.en, base.en, small.en, medium.en, large
+  # Transcription engine: moonshine (default) or faster_whisper (legacy)
+  engine: "moonshine"
+  
+  # Moonshine settings - ultra-fast, tiny model (27M params, ~110MB)
+  # Automatically downloaded on first use from HuggingFace
+  moonshine_model: "UsefulSensors/moonshine-tiny"
+  
+  # Legacy faster-whisper settings (only used if engine = "faster_whisper")
+  # model: "small.en"  # Options: tiny.en, base.en, small.en, medium.en, large
+  # compute_type: "int8"
+  # vad_enabled: true
+  # vad_threshold: 0.5
+  
+  # Common settings
   device: "cpu"       # Options: cpu, cuda
-  compute_type: "int8"  # Options: int8, int16, float16, float32
-  chunk_duration: 10
-  overlap_duration: 2
-  vad_enabled: true
-  vad_threshold: 0.5
+  max_workers: 2
+  max_pending_tasks: 3
+  chunk_duration: 3.0      # Rolling context window size
+  overlap_duration: 1.0    # Extra history retained in buffer
+  emit_interval: 1.2       # Emit a new chunk every 1.2s
+  min_chunk_duration: 1.0  # First chunk can emit after 1s
 
 generation:
-  model_path: "~/.local/share/omarchy-notes/models/llama/mistral-7b-instruct.Q4_K_M.gguf"
-  n_ctx: 4096
+  # Model path - Recommended models with 128K context:
+  # - LFM2 2.6B Transcript (~1.6GB): ~/.local/share/omarchy-notes/models/LFM2-2.6B-Transcript-Q4_K_M.gguf
+  # - Granite 4.0 Tiny (~4.2GB): ~/.local/share/omarchy-notes/models/granite-4.0-tiny-preview-Q4_K_M.gguf
+  # - Qwen 2.5 7B (~4.5GB): ~/.local/share/omarchy-notes/models/Qwen2.5-7B-Instruct-Q4_K_M.gguf
+  model_path: "~/.local/share/omarchy-notes/models/LFM2-2.6B-Transcript-Q4_K_M.gguf"
+  
+  # Context window - 128K (131072) for modern models, 32K (32768) for limited RAM
+  # Gemma 3 4B with 128K context needs ~19GB RAM, use 32K (~6GB) for smaller systems
+  n_ctx: 32768
+  
+  # Performance settings
   n_threads: 4
   n_gpu_layers: 0  # Set > 0 for GPU acceleration
-  temperature: 0.7
-  max_tokens: 500
+  
+  # Generation parameters - lower temperature for structured notes
+  temperature: 0.3
+  max_tokens: 2000
+  
+  # Auto-generation triggers
   auto_generate: true
-  time_interval: 300    # Generate notes every 5 minutes
-  silence_duration: 60  # Generate after 60 seconds of silence
+  time_interval: 180    # Generate notes every 3 minutes
+  silence_duration: 30  # Generate after 30 seconds of silence
+  
+  # Template settings
+  default_template: "general"
+  templates_dir: "~/.config/omarchy-notes/templates"
+  
+  # Output format
+  output_format: "markdown"
+  include_source_refs: false
 
 gui:
   theme: "auto"  # Options: auto, light, dark

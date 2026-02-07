@@ -360,6 +360,85 @@ class Database:
             for row in rows
         ]
 
+    def get_latest_note(self, session_id: int, note_type: Optional[str] = None) -> Optional[Note]:
+        """Get the latest note for a session, optionally filtered by note type."""
+        conn = self.connect()
+        cursor = conn.cursor()
+
+        query = "SELECT * FROM notes WHERE session_id = ?"
+        params = [session_id]
+
+        if note_type:
+            query += " AND note_type = ?"
+            params.append(note_type)
+
+        query += " ORDER BY generated_at DESC, id DESC LIMIT 1"
+        cursor.execute(query, params)
+        row = cursor.fetchone()
+        if not row:
+            return None
+
+        from .models import NoteType
+
+        return Note(
+            id=row["id"],
+            session_id=row["session_id"],
+            note_type=NoteType(row["note_type"]),
+            content=row["content"],
+            generated_at=datetime.fromisoformat(row["generated_at"]),
+            prompt_template=row["prompt_template"],
+            metadata=json.loads(row["metadata"]),
+        )
+
+    def update_note(
+        self,
+        note_id: int,
+        content: str,
+        prompt_template: Optional[str] = None,
+        metadata: Optional[dict] = None,
+    ) -> int:
+        """Update a note safely by writing a replacement revision.
+
+        Returns:
+            The new note ID for the replacement revision.
+        """
+        conn = self.connect()
+        cursor = conn.cursor()
+
+        cursor.execute("SELECT * FROM notes WHERE id = ?", (note_id,))
+        row = cursor.fetchone()
+        if not row:
+            raise ValueError(f"Note {note_id} not found")
+
+        new_prompt_template = (
+            prompt_template if prompt_template is not None else row["prompt_template"]
+        )
+        if metadata is None:
+            metadata_json = row["metadata"]
+        else:
+            metadata_json = json.dumps(metadata)
+
+        now = datetime.now()
+        cursor.execute(
+            """
+            INSERT INTO notes (session_id, note_type, content, generated_at, prompt_template, metadata)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (
+                row["session_id"],
+                row["note_type"],
+                content,
+                now,
+                new_prompt_template,
+                metadata_json,
+            ),
+        )
+        new_note_id = cursor.lastrowid
+        cursor.execute("DELETE FROM notes WHERE id = ?", (note_id,))
+
+        conn.commit()
+        return new_note_id
+
     # Full-text search
 
     def search_transcripts(

@@ -1,0 +1,70 @@
+name: "1:1 Meeting"
+category: "Management"
+description: "For one-on-one meetings between managers and team members"
+
+system_prompt: |
+  You are documenting a 1:1 meeting between a manager and team member.
+  
+  Guidelines:
+  - Capture both career development topics and immediate work concerns
+  - Note feedback given in both directions
+  - Document any support or resources requested
+  - Be sensitive to personal/confidential information
+  - Focus on action items and follow-ups
+
+sections:
+  - id: "summary"
+    title: "Summary"
+    prompt: "Brief overview of the 1:1 discussion"
+    required: true
+  
+  - id: "wins"
+    title: "Wins & Achievements"
+    prompt: "Recent accomplishments, wins, or positive feedback discussed"
+    required: false
+    format: "bullets"
+  
+  - id: "challenges"
+    title: "Challenges & Concerns"
+    prompt: "Any difficulties, blockers, or concerns raised"
+    required: false
+    format: "bullets"
+  
+  - id: "career"
+    title: "Career Development"
+    prompt: "Growth opportunities, skill development, career goals discussed"
+    required: false
+    format: "bullets"
+  
+  - id: "feedback"
+    title: "Feedback Exchanged"
+    prompt: "Feedback given by manager and feedback received from team member"
+    required: false
+    format: "bullets"
+  
+  - id: "action_items"
+    title: "Action Items"
+    prompt: |
+      Tasks and commitments from both sides.
+      Format: "[Task] - [Owner]"
+    required: true
+    format: "bullets"
+
+output_format: |
+  ## Summary
+  {summary}
+  
+  ## Wins & Achievements
+  {wins}
+  
+  ## Challenges & Concerns
+  {challenges}
+  
+  ## Career Development
+  {career}
+  
+  ## Feedback Exchanged
+  {feedback}
+  
+  ## Action Items
+  {action_items}

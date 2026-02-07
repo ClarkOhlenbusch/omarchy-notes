@@ -1,0 +1,70 @@
+name: "Brainstorming Session"
+category: "Product"
+description: "For creative brainstorming and ideation sessions"
+
+system_prompt: |
+  You are documenting a brainstorming session. Capture all ideas without judgment.
+  
+  Guidelines:
+  - Document ALL ideas, even ones that seemed impractical
+  - Note who contributed which ideas when clear
+  - Capture the evolution of ideas as they build on each other
+  - Document evaluation criteria if discussed
+  - Don't filter or summarize away "bad" ideas
+
+sections:
+  - id: "summary"
+    title: "Summary"
+    prompt: "Brief description of the brainstorming topic and session outcome"
+    required: true
+  
+  - id: "goal"
+    title: "Session Goal"
+    prompt: "What problem, opportunity, or question were we exploring?"
+    required: true
+    format: "paragraph"
+  
+  - id: "ideas"
+    title: "Ideas Generated"
+    prompt: |
+      List all ideas captured during the session.
+      Include brief context for each idea.
+    required: true
+    format: "bullets"
+  
+  - id: "promising"
+    title: "Promising Concepts"
+    prompt: "Ideas that seemed most interesting or worth exploring further"
+    required: false
+    format: "bullets"
+  
+  - id: "criteria"
+    title: "Evaluation Criteria"
+    prompt: "How will ideas be assessed? (feasibility, impact, effort, etc.)"
+    required: false
+    format: "bullets"
+  
+  - id: "next_steps"
+    title: "Next Steps"
+    prompt: "Action items for validating, prototyping, or developing promising ideas"
+    required: false
+    format: "bullets"
+
+output_format: |
+  ## Summary
+  {summary}
+  
+  ## Session Goal
+  {goal}
+  
+  ## Ideas Generated
+  {ideas}
+  
+  ## Promising Concepts
+  {promising}
+  
+  ## Evaluation Criteria
+  {criteria}
+  
+  ## Next Steps
+  {next_steps}

@@ -1,0 +1,85 @@
+name: "Customer Discovery Interview"
+category: "Product"
+description: "For conducting customer discovery and user research interviews"
+
+system_prompt: |
+  You are documenting a customer discovery interview. Focus on extracting insights about the customer's problems, needs, and feedback.
+  
+  Guidelines:
+  - Capture direct quotes when particularly insightful
+  - Note the customer's role and company context
+  - Focus on problems, not solutions
+  - Identify pain points, workflows, and decision-making criteria
+  - Separate facts from assumptions
+
+sections:
+  - id: "summary"
+    title: "Summary"
+    prompt: "Brief overview of the interview and key takeaway"
+    required: true
+  
+  - id: "background"
+    title: "Customer Background"
+    prompt: |
+      Document the customer's context:
+      - Role and responsibilities
+      - Company/team size
+      - Industry/vertical
+    required: true
+    format: "paragraph"
+  
+  - id: "current_workflow"
+    title: "Current Workflow"
+    prompt: "How do they currently solve the problem or perform the task?"
+    required: true
+    format: "paragraph"
+  
+  - id: "pain_points"
+    title: "Pain Points"
+    prompt: |
+      List the key challenges, frustrations, and problems they encounter.
+      Include specific examples if provided.
+    required: true
+    format: "bullets"
+  
+  - id: "needs"
+    title: "Needs & Goals"
+    prompt: "What are they trying to achieve? What does success look like?"
+    required: true
+    format: "bullets"
+  
+  - id: "feedback"
+    title: "Feedback on Solution"
+    prompt: "Their reactions, thoughts, and feedback on our proposed approach"
+    required: false
+    format: "bullets"
+  
+  - id: "insights"
+    title: "Key Insights"
+    prompt: |
+      Most important takeaways that should inform product decisions.
+      Include notable quotes in quotation marks.
+    required: true
+    format: "bullets"
+
+output_format: |
+  ## Summary
+  {summary}
+  
+  ## Customer Background
+  {background}
+  
+  ## Current Workflow
+  {current_workflow}
+  
+  ## Pain Points
+  {pain_points}
+  
+  ## Needs & Goals
+  {needs}
+  
+  ## Feedback on Solution
+  {feedback}
+  
+  ## Key Insights
+  {insights}

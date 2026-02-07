@@ -51,3 +51,4 @@ Thumbs.db
 # Config (user-specific)
 config/*.yaml
 !config/default.yaml
+*.pkg.tar.zst

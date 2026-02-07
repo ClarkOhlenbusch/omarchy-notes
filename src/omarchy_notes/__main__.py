@@ -15,10 +15,11 @@ from rich.text import Text
 
 from omarchy_notes.audio import AudioCapture
 from omarchy_notes.core import get_config
+from omarchy_notes.generation import RECOMMENDED_MODELS
 from omarchy_notes.storage import Database
 from omarchy_notes.storage.models import SessionStatus
-from omarchy_notes.transcription import TranscriptionEngine
-from omarchy_notes.transcription.engine import AudioBuffer
+from omarchy_notes.transcription import create_transcription_engine
+from omarchy_notes.transcription.engine import AudioBuffer, TranscriptDeduplicator
 
 console = Console()
 
@@ -42,8 +43,9 @@ def cli(config, log_level):
 
     # Load config
     if config:
-        cfg = get_config()
-        cfg.load(Path(config))
+        get_config(config_path=Path(config), force_reload=True)
+    else:
+        get_config()
 
 
 @cli.command()
@@ -81,22 +83,33 @@ def record(title, device, list_devices):
     session = db.create_session(title)
     console.print(f"\n[green]Started session:[/green] {title} (ID: {session.id})")
 
-    # Initialize transcription
-    transcription = TranscriptionEngine(
+    # Initialize transcription engine
+    transcription, transcription_engine_name = create_transcription_engine(
+        engine=config.transcription.engine,
+        moonshine_model=config.transcription.moonshine_model,
         model_size=config.transcription.model,
         device=config.transcription.device,
         compute_type=config.transcription.compute_type,
         vad_enabled=config.transcription.vad_enabled,
         vad_threshold=config.transcription.vad_threshold,
         sample_rate=config.audio.sample_rate,
+        max_pending_tasks=config.transcription.max_pending_tasks,
+        max_workers=config.transcription.max_workers,
     )
+    if transcription_engine_name == "moonshine":
+        console.print(f"[dim]Using Moonshine: {config.transcription.moonshine_model}[/dim]")
+    else:
+        console.print(f"[dim]Using faster-whisper: {config.transcription.model}[/dim]")
 
     # Audio buffer for chunking
     buffer = AudioBuffer(
         chunk_duration=config.transcription.chunk_duration,
         overlap_duration=config.transcription.overlap_duration,
         sample_rate=config.audio.sample_rate,
+        emit_interval=config.transcription.emit_interval,
+        min_chunk_duration=config.transcription.min_chunk_duration,
     )
+    deduplicator = TranscriptDeduplicator()
 
     # Track transcript for display
     transcript_lines = []
@@ -126,7 +139,7 @@ def record(title, device, list_devices):
         """Handle transcription results"""
         nonlocal last_update
 
-        for segment in segments:
+        for segment in deduplicator.filter_new(segments):
             # Save to database
             db.add_transcript(
                 session_id=session.id,
@@ -167,7 +180,20 @@ def record(title, device, list_devices):
                     if result:
                         chunk, timestamp = result
                         # Transcribe asynchronously
-                        transcription.transcribe_async(chunk, on_transcript)
+                        # Pass sample rate for Moonshine resampling
+                        if transcription_engine_name == "moonshine":
+                            transcription.transcribe_async(
+                                chunk,
+                                on_transcript,
+                                timestamp_offset=timestamp,
+                                source_sample_rate=config.audio.sample_rate,
+                            )
+                        else:
+                            transcription.transcribe_async(
+                                chunk,
+                                on_transcript,
+                                timestamp_offset=timestamp,
+                            )
 
                 # Update display
                 live.update(create_display())
@@ -182,7 +208,11 @@ def record(title, device, list_devices):
         result = buffer.flush()
         if result:
             chunk, timestamp = result
-            segments = transcription.transcribe_audio(chunk)
+            # Pass sample rate for Moonshine resampling
+            if transcription_engine_name == "moonshine":
+                segments = transcription.transcribe_audio(chunk, timestamp_offset=timestamp, source_sample_rate=config.audio.sample_rate)
+            else:
+                segments = transcription.transcribe_audio(chunk, timestamp_offset=timestamp)
             on_transcript(segments)
 
         # Stop capture
@@ -314,6 +344,268 @@ def search(query, limit):
 
     if not transcript_results and not note_results:
         console.print("[yellow]No results found[/yellow]")
+
+    db.close()
+
+
+@cli.group()
+def models():
+    """Manage local LLM models"""
+    pass
+
+
+@models.command("list")
+def list_models():
+    """List available and downloaded models"""
+    from omarchy_notes.generation import ModelManager
+
+    manager = ModelManager()
+
+    # Downloaded models
+    downloaded = manager.list_downloaded_models()
+    console.print("\n[bold green]Downloaded Models:[/bold green]")
+    if downloaded:
+        table = Table()
+        table.add_column("Model", style="green")
+        table.add_column("Size", style="blue")
+        table.add_column("Path", style="dim")
+        for m in downloaded:
+            table.add_row(m["name"], f"{m['size_mb']:.0f} MB", m["path"])
+        console.print(table)
+    else:
+        console.print("  [dim]No models downloaded yet[/dim]")
+
+    # Available models
+    console.print("\n[bold yellow]Available Models:[/bold yellow]")
+    table = Table()
+    table.add_column("ID", style="cyan")
+    table.add_column("Name", style="white")
+    table.add_column("Size", style="blue")
+    table.add_column("Context", style="magenta")
+    table.add_column("Recommended", style="green")
+
+    for model_id, info in RECOMMENDED_MODELS.items():
+        is_downloaded = manager.is_model_downloaded(model_id)
+        downloaded_marker = "[green]✓[/green] " if is_downloaded else ""
+        table.add_row(
+            model_id,
+            f"{downloaded_marker}{info['name']}",
+            f"~{info['size_gb']} GB",
+            f"{info['context_window']:,} tokens",
+            "★" if info.get("recommended") else "",
+        )
+
+    console.print(table)
+    console.print("\n[dim]Use 'omarchy-notes models download <id>' to download a model[/dim]")
+
+
+@models.command("download")
+@click.argument("model_id")
+@click.option("--quant", default="Q4_K_M", help="Quantization type")
+def download_model(model_id, quant):
+    """Download a model"""
+    from omarchy_notes.generation import ModelManager
+
+    manager = ModelManager()
+
+    if manager.is_model_downloaded(model_id, quant):
+        console.print(f"[green]Model {model_id} ({quant}) is already downloaded[/green]")
+        return
+
+    info = manager.get_model_info(model_id)
+    if not info:
+        console.print(f"[red]Unknown model: {model_id}[/red]")
+        console.print(f"[dim]Available: {', '.join(RECOMMENDED_MODELS.keys())}[/dim]")
+        return
+
+    console.print(f"[yellow]Downloading {info['name']} ({quant})...[/yellow]")
+    console.print(f"[dim]Size: ~{info['size_gb']} GB[/dim]")
+    console.print(f"[dim]Context window: {info['context_window']:,} tokens[/dim]")
+
+    def progress(downloaded, total):
+        if total > 0:
+            pct = (downloaded / total) * 100
+            console.print(f"Progress: {pct:.1f}%", end="\r")
+
+    try:
+        path = manager.download_model(model_id, quant, progress_callback=progress)
+        console.print(f"\n[green]Download complete: {path}[/green]")
+    except Exception as e:
+        console.print(f"\n[red]Download failed: {e}[/red]")
+
+
+@models.command("recommend")
+def recommend_model():
+    """Show recommended model for your system"""
+    from omarchy_notes.generation import ModelManager
+
+    manager = ModelManager()
+    recommended = manager.recommend_model()
+    info = RECOMMENDED_MODELS[recommended]
+
+    console.print("\n[bold]Recommended Model for Your System:[/bold]")
+    console.print(f"  ID: [cyan]{recommended}[/cyan]")
+    console.print(f"  Name: {info['name']}")
+    console.print(f"  Size: ~{info['size_gb']} GB")
+    console.print(f"  Context: {info['context_window']:,} tokens")
+    console.print(f"\n[dim]Download with: omarchy-notes models download {recommended}[/dim]")
+
+
+@cli.group()
+def templates():
+    """Manage note templates"""
+    pass
+
+
+@templates.command("list")
+def list_templates():
+    """List available note templates"""
+    from omarchy_notes.generation import TemplateManager
+
+    manager = TemplateManager()
+    available = manager.list_templates()
+
+    console.print("\n[bold]Available Templates:[/bold]\n")
+
+    table = Table()
+    table.add_column("ID", style="cyan")
+    table.add_column("Name", style="green")
+    table.add_column("Category", style="blue")
+    table.add_column("Description", style="white")
+
+    for template_id, template in sorted(available.items()):
+        table.add_row(template_id, template.name, template.category, template.description)
+
+    console.print(table)
+
+
+@templates.command("show")
+@click.argument("template_id")
+def show_template(template_id):
+    """Show template details"""
+    from omarchy_notes.generation import TemplateManager
+
+    manager = TemplateManager()
+    template = manager.get_template(template_id)
+
+    if not template:
+        console.print(f"[red]Template not found: {template_id}[/red]")
+        console.print(f"[dim]Available: {', '.join(manager.get_template_ids())}[/dim]")
+        return
+
+    console.print(f"\n[bold]{template.name}[/bold]")
+    console.print(f"Category: {template.category}")
+    console.print(f"Description: {template.description}\n")
+
+    console.print("[bold]Sections:[/bold]")
+    for section in template.sections:
+        required = "[red]*[/red]" if section.required else ""
+        console.print(f"  • {section.title}{required}")
+        console.print(f"    [dim]{section.prompt[:60]}...[/dim]")
+
+
+@cli.command()
+@click.argument("session_id", type=int)
+@click.option("--template", default="general", help="Template to use")
+@click.option("--output", "-o", help="Output file (default: print to stdout)")
+def generate_notes(session_id, template, output):
+    """Generate notes for a session"""
+    config = get_config()
+
+    # Import here to avoid loading heavy dependencies unnecessarily
+    from omarchy_notes.generation import NoteGeneratorV2, TemplateManager, ModelManager
+
+    # Check model availability
+    model_path = Path(config.generation.model_path).expanduser()
+    if not model_path.exists():
+        # Try to find any downloaded model
+        manager = ModelManager()
+        downloaded = manager.list_downloaded_models()
+        if downloaded:
+            model_path = Path(downloaded[0]["path"])
+            console.print(f"[yellow]Using available model: {model_path.name}[/yellow]")
+        else:
+            console.print("[red]No model found. Download one with:[/red]")
+            console.print("  omarchy-notes models download gemma-3-4b")
+            return
+
+    # Initialize database
+    db_path = config.get_data_dir() / "notes.db"
+    db = Database(db_path)
+    db.initialize()
+
+    # Get session
+    session = db.get_session(session_id)
+    if not session:
+        console.print(f"[red]Session {session_id} not found[/red]")
+        return
+
+    # Get transcripts
+    transcripts = db.get_transcripts(session_id)
+    if not transcripts:
+        console.print(f"[red]No transcripts found for session {session_id}[/red]")
+        return
+
+    transcript_text = "\n".join([t.text for t in transcripts])
+
+    # Check template
+    template_mgr = TemplateManager()
+    if not template_mgr.get_template(template):
+        console.print(f"[red]Template not found: {template}[/red]")
+        return
+
+    console.print(f"[yellow]Generating notes for session {session_id}...[/yellow]")
+    console.print(f"[dim]Template: {template}[/dim]")
+    console.print(f"[dim]Transcript length: {len(transcript_text)} chars[/dim]")
+
+    try:
+        # Initialize generator
+        generator = NoteGeneratorV2(
+            model_path=str(model_path),
+            n_ctx=config.generation.n_ctx,
+            n_threads=config.generation.n_threads,
+            temperature=config.generation.temperature,
+            max_tokens=config.generation.max_tokens,
+        )
+
+        # Generate notes
+        result = generator.generate_notes(
+            transcript=transcript_text,
+            template_id=template,
+            meeting_title=session.title,
+        )
+
+        notes_text = result["markdown"]
+
+        # Save to file or print
+        if output:
+            with open(output, "w") as f:
+                f.write(notes_text)
+            console.print(f"[green]Notes saved to: {output}[/green]")
+        else:
+            console.print("\n" + "=" * 60)
+            console.print(notes_text)
+            console.print("=" * 60)
+
+        # Save to database
+        from omarchy_notes.storage.models import Note, NoteType
+        from datetime import datetime
+
+        note = Note(
+            session_id=session_id,
+            note_type=NoteType.CUSTOM,
+            content=notes_text,
+            generated_at=datetime.now(),
+            metadata=result["metadata"],
+        )
+        db.create_note(note)
+        console.print("[dim]Notes saved to database[/dim]")
+
+        generator.close()
+
+    except Exception as e:
+        console.print(f"[red]Generation failed: {e}[/red]")
+        logger.exception("Note generation error")
 
     db.close()
 

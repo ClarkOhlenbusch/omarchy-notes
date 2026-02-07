@@ -1,0 +1,64 @@
+name: "Daily Standup"
+category: "Engineering"
+description: "For quick daily syncs to share progress and blockers"
+
+system_prompt: |
+  You are documenting a daily standup meeting. Extract updates from each team member.
+  
+  Guidelines:
+  - Group information by person when clear
+  - Focus on: completed work, current work, blockers
+  - Note any team announcements or cross-team dependencies
+  - Capture specific ticket numbers or PRs if mentioned
+
+sections:
+  - id: "summary"
+    title: "Summary"
+    prompt: "Brief summary of the standup (1-2 sentences)"
+    required: true
+  
+  - id: "accomplishments"
+    title: "Yesterday's Accomplishments"
+    prompt: |
+      List what each person completed since the last standup.
+      Format: "[Name]: [What was completed]"
+    required: true
+    format: "bullets"
+  
+  - id: "plans"
+    title: "Today's Plan"
+    prompt: |
+      List what each person is working on today.
+      Format: "[Name]: [What they plan to work on]"
+    required: true
+    format: "bullets"
+  
+  - id: "blockers"
+    title: "Blockers & Help Needed"
+    prompt: |
+      List any obstacles, dependencies, or areas where help is needed.
+      Format: "[Name]: [Blocker description]"
+    required: false
+    format: "bullets"
+  
+  - id: "announcements"
+    title: "Team Announcements"
+    prompt: "Any important announcements, reminders, or team updates"
+    required: false
+    format: "bullets"
+
+output_format: |
+  ## Summary
+  {summary}
+  
+  ## Yesterday's Accomplishments
+  {accomplishments}
+  
+  ## Today's Plan
+  {plans}
+  
+  ## Blockers & Help Needed
+  {blockers}
+  
+  ## Team Announcements
+  {announcements}
