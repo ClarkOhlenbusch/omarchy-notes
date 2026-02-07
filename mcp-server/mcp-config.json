@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "omarchy-notes": {
+      "command": "/home/clark/Work/Notes/omarchy-notes/venv/bin/python",
+      "args": [
+        "-m",
+        "omarchy_notes.mcp.server"
+      ],
+      "description": "Local AI note-taking with real-time transcription",
+      "env": {
+        "PYTHONPATH": "/home/clark/Work/Notes/omarchy-notes/src"
+      }
+    }
+  }
+}

@@ -1,0 +1,53 @@
+[build-system]
+requires = ["setuptools>=65.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "omarchy-notes"
+version = "0.1.0"
+description = "Local AI note-taking application with real-time transcription and LLM-powered note generation"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [
+    {name = "Omarchy Notes", email = "notes@omarchy.dev"}
+]
+dependencies = [
+    "pyaudio>=0.2.13",
+    "faster-whisper>=0.10.0",
+    "llama-cpp-python>=0.2.0",
+    "mcp>=0.9.0",
+    "PyGObject>=3.46.0",
+    "aiosqlite>=0.19.0",
+    "pydantic>=2.5.0",
+    "pydantic-settings>=2.1.0",
+    "PyYAML>=6.0",
+    "click>=8.1.0",
+    "rich>=13.7.0",
+    "loguru>=0.7.2",
+    "numpy>=1.24.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.4.0",
+    "pytest-asyncio>=0.21.0",
+    "black>=23.0.0",
+    "ruff>=0.1.0",
+]
+
+[project.scripts]
+omarchy-notes = "omarchy_notes.__main__:cli"
+omarchy-notes-gui = "omarchy_notes.gui.app:main"
+omarchy-notes-mcp-server = "omarchy_notes.mcp.server:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.black]
+line-length = 100
+target-version = ["py310"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"

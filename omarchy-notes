@@ -1,0 +1,12 @@
+#!/bin/bash
+# CLI wrapper for omarchy-notes (uses venv automatically)
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+if [ ! -d "$SCRIPT_DIR/venv" ]; then
+    echo "Error: Virtual environment not found at $SCRIPT_DIR/venv" >&2
+    echo "Please run ./setup.sh first" >&2
+    exit 1
+fi
+
+exec "$SCRIPT_DIR/venv/bin/omarchy-notes" "$@"

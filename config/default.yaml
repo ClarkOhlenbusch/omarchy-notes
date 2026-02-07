@@ -1,0 +1,42 @@
+# Default configuration for Omarchy Notes
+# Copy to ~/.config/omarchy-notes/config.yaml to customize
+
+application:
+  data_dir: "~/.local/share/omarchy-notes"
+  config_dir: "~/.config/omarchy-notes"
+  log_level: "INFO"
+
+audio:
+  sample_rate: 48000
+  channels: 1
+  chunk_size: 4096
+  system_volume: 0.6
+  mic_volume: 0.8
+  # system_device_name: null  # Auto-detect
+  # mic_device_name: null      # Auto-detect
+
+transcription:
+  model: "medium.en"  # Options: tiny.en, base.en, small.en, medium.en, large
+  device: "cpu"       # Options: cpu, cuda
+  compute_type: "int8"  # Options: int8, int16, float16, float32
+  chunk_duration: 10
+  overlap_duration: 2
+  vad_enabled: true
+  vad_threshold: 0.5
+
+generation:
+  model_path: "~/.local/share/omarchy-notes/models/llama/mistral-7b-instruct.Q4_K_M.gguf"
+  n_ctx: 4096
+  n_threads: 4
+  n_gpu_layers: 0  # Set > 0 for GPU acceleration
+  temperature: 0.7
+  max_tokens: 500
+  auto_generate: true
+  time_interval: 300    # Generate notes every 5 minutes
+  silence_duration: 60  # Generate after 60 seconds of silence
+
+gui:
+  theme: "auto"  # Options: auto, light, dark
+  auto_scroll: true
+  window_width: 1200
+  window_height: 800

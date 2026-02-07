@@ -1,0 +1,8 @@
+#!/usr/bin/env python3
+"""GUI launcher for Omarchy Notes"""
+
+import sys
+from omarchy_notes.gui.app import main
+
+if __name__ == "__main__":
+    sys.exit(main())

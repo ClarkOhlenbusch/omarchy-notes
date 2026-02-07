@@ -1,0 +1,15 @@
+#!/bin/bash
+# GUI launcher for Omarchy Notes
+
+# Get the directory where this script is located
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# Check if venv exists
+if [ ! -d "$SCRIPT_DIR/venv" ]; then
+    echo "Error: Virtual environment not found at $SCRIPT_DIR/venv"
+    echo "Please run ./setup.sh first"
+    exit 1
+fi
+
+# Run GUI using venv Python
+exec "$SCRIPT_DIR/venv/bin/python" -m omarchy_notes.gui.app "$@"
